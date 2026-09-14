@@ -682,6 +682,36 @@
   </div>
 </div>
 
+<!-- ========== EDIT DEPOSIT MODAL (admin) ========== -->
+<div id="edit-deposit-modal" class="modal-overlay page-hidden">
+  <div class="modal-box" style="position:relative;padding-top:40px;max-width:420px;">
+    <div style="position:absolute;top:10px;right:12px;display:flex;gap:8px;">
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('edit-deposit-modal')">ยกเลิก</button>
+      <button class="btn btn-primary btn-sm" onclick="saveEditDeposit()">บันทึก</button>
+    </div>
+    <div class="card-title" style="margin-bottom:16px;">✏️ แก้ไขการนำฝาก</div>
+    <input type="hidden" id="ed-id" />
+    <div class="form-field">
+      <label>วันที่นำฝาก</label>
+      <input type="text" id="ed-date" placeholder="DD/MM/YYYY" style="width:100%;" />
+    </div>
+    <div class="form-field">
+      <label>หมายเหตุ</label>
+      <input type="text" id="ed-note" style="width:100%;" />
+    </div>
+    <div class="form-field" style="margin-bottom:0;">
+      <label>เปลี่ยน Pay-in Slip (เว้นว่างถ้าไม่เปลี่ยน)</label>
+      <input type="file" id="ed-slip-input" accept="image/*" style="display:none;" onchange="previewEditSlip(this)" />
+      <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+        <button class="btn btn-secondary btn-sm" onclick="document.getElementById('ed-slip-input').click()"
+          style="border:1.5px dashed #aaa;gap:5px;">📎 เลือกรูปใหม่</button>
+        <img id="ed-slip-preview" src="" style="display:none;height:36px;border-radius:6px;border:1px solid #ddd;" />
+        <span id="ed-slip-name" style="display:none;font-size:12px;color:#1e8449;"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ========== ORDER LINES MODAL ========== -->
 <div id="lines-modal" class="modal-overlay page-hidden">
   <div class="modal-box" style="position:relative;padding-top:40px;width:860px;max-width:95vw;">
@@ -762,6 +792,7 @@ document.addEventListener('DOMContentLoaded', () => {
   flatpickr('#dep-date',      { ...fpOpts });
   flatpickr('#hist-dep-date', { ...fpOpts, onChange: () => renderDoneDeposits() });
   flatpickr('#hist-date',     { ...fpOpts, onChange: () => renderHistoryTab() });
+  flatpickr('#ed-date',       { ...fpOpts });
 });
 
 let token = null;
@@ -1415,7 +1446,10 @@ function renderDoneDeposits(deps) {
           <td><span class="badge ${d.branch==='rama3'?'badge-info':'badge-gray'}">${BRANCHES[d.branch].name}</span></td>
           <td class="num" style="font-weight:600;">${fmt(d.total_amount)}</td>
           <td style="font-size:12px;color:#888;">${d.sale_ids.length} รายการ</td>
-          <td><button class="btn btn-secondary btn-sm" onclick="showDepositDetail(${d.id})">ดู</button></td>
+          <td style="white-space:nowrap;display:flex;gap:4px;">
+            <button class="btn btn-secondary btn-sm" onclick="showDepositDetail(${d.id})">ดู</button>
+            ${isAdmin ? `<button class="btn btn-secondary btn-sm" onclick="openEditDeposit(${d.id})" style="color:#c47c00;">✏️</button>` : ''}
+          </td>
         </tr>`).join('')}
       </tbody>
     </table>`;
@@ -1900,6 +1934,61 @@ async function deleteRecord(id) {
   try {
     await apiFetch(`/api/cash-sales/${id}`, { method: 'DELETE' });
     renderHistoryTab();
+  } catch(e) { alert('❌ ' + e.message); }
+}
+
+// ===========================
+// ADMIN EDIT DEPOSIT
+// ===========================
+function openEditDeposit(id) {
+  const d = _allDeposits.find(x => x.id === id);
+  if (!d) return;
+  document.getElementById('ed-id').value = d.id;
+  document.getElementById('ed-date').value = isoToDMY(d.deposit_date);
+  document.getElementById('ed-note').value = d.note || '';
+  document.getElementById('ed-slip-input').value = '';
+  document.getElementById('ed-slip-preview').style.display = 'none';
+  document.getElementById('ed-slip-name').style.display = 'none';
+  document.getElementById('edit-deposit-modal').classList.remove('page-hidden');
+}
+
+function previewEditSlip(input) {
+  const file = input.files[0];
+  const preview = document.getElementById('ed-slip-preview');
+  const nameEl  = document.getElementById('ed-slip-name');
+  if (!file) { preview.style.display = 'none'; nameEl.style.display = 'none'; return; }
+  nameEl.textContent = '✓ ' + file.name;
+  nameEl.style.display = '';
+  const reader = new FileReader();
+  reader.onload = e => { preview.src = e.target.result; preview.style.display = ''; };
+  reader.readAsDataURL(file);
+}
+
+async function saveEditDeposit() {
+  const id = parseInt(document.getElementById('ed-id').value);
+  const dateISO = dmyToISO(document.getElementById('ed-date').value.trim());
+  if (!dateISO) { alert('กรุณาระบุวันที่นำฝาก'); return; }
+
+  const body = {
+    deposit_date: dateISO,
+    note: document.getElementById('ed-note').value,
+  };
+
+  // attach new slip if selected
+  const slipFile = document.getElementById('ed-slip-input').files[0];
+  if (slipFile) {
+    body.slip_image = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = e => res(e.target.result);
+      r.onerror = rej;
+      r.readAsDataURL(slipFile);
+    });
+  }
+
+  try {
+    await apiFetch(`/api/deposits/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+    closeModal('edit-deposit-modal');
+    renderDepositTab();
   } catch(e) { alert('❌ ' + e.message); }
 }
 document.querySelectorAll('.modal-overlay').forEach(el => {

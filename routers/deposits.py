@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from typing import Optional, List
 from database import get_db
 import models
-from auth import get_current_user
+from auth import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/deposits", tags=["deposits"])
 
@@ -152,6 +152,36 @@ def create_deposit(
         s.deposit_id = dep.id
         s.deposit_date = body.deposit_date
 
+    db.commit()
+    db.refresh(dep)
+    return dep_to_out(dep)
+
+
+class DepositEdit(BaseModel):
+    deposit_date: Optional[str] = None
+    note: Optional[str] = None
+    slip_image: Optional[str] = None
+
+
+@router.put("/{deposit_id}", response_model=DepositOut)
+def edit_deposit(
+    deposit_id: int,
+    body: DepositEdit,
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    dep = db.query(models.Deposit).filter(models.Deposit.id == deposit_id).first()
+    if not dep:
+        raise HTTPException(status_code=404, detail="ไม่พบรายการฝาก")
+    if body.deposit_date is not None:
+        dep.deposit_date = body.deposit_date
+        # update deposit_date on all linked sale items
+        for s in dep.sale_items:
+            s.deposit_date = body.deposit_date
+    if body.note is not None:
+        dep.note = body.note
+    if body.slip_image is not None:
+        dep.slip_image = body.slip_image
     db.commit()
     db.refresh(dep)
     return dep_to_out(dep)
