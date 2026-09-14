@@ -682,6 +682,12 @@
   </div>
 </div>
 
+<!-- ========== SLIP LIGHTBOX ========== -->
+<div id="slip-lightbox" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:1000;align-items:center;justify-content:center;cursor:zoom-out;"
+  onclick="closeSlipLightbox()">
+  <img id="slip-lightbox-img" src="" style="max-width:92vw;max-height:92vh;border-radius:8px;box-shadow:0 8px 40px rgba(0,0,0,.6);" onclick="event.stopPropagation()" />
+</div>
+
 <!-- ========== EDIT DEPOSIT MODAL (admin) ========== -->
 <div id="edit-deposit-modal" class="modal-overlay page-hidden">
   <div class="modal-box" style="position:relative;padding-top:40px;max-width:420px;">
@@ -1505,8 +1511,8 @@ async function showDepositDetail(depId) {
       ${dep.slip_image ? `
       <div style="margin-top:16px;">
         <div style="font-size:13px;font-weight:600;color:#555;margin-bottom:8px;">📎 Pay-in Slip</div>
-        <img src="${dep.slip_image}" style="max-width:100%;border-radius:8px;border:1px solid #ddd;cursor:pointer;"
-          onclick="window.open(this.src,'_blank')" title="คลิกเพื่อดูเต็ม" />
+        <img src="${dep.slip_image}" style="max-width:100%;border-radius:8px;border:1px solid #ddd;cursor:zoom-in;"
+          onclick="openSlipLightbox(this.src)" title="คลิกเพื่อดูเต็ม" />
       </div>` : ''}`;
     document.getElementById('deposit-modal').classList.remove('page-hidden');
   } catch(e) {
@@ -1874,6 +1880,16 @@ async function changeMyPassword() {
 // ===========================
 function closeModal(id) {
   document.getElementById(id).classList.add('page-hidden');
+}
+
+function openSlipLightbox(src) {
+  const lb = document.getElementById('slip-lightbox');
+  document.getElementById('slip-lightbox-img').src = src;
+  lb.style.display = 'flex';
+}
+function closeSlipLightbox() {
+  document.getElementById('slip-lightbox').style.display = 'none';
+  document.getElementById('slip-lightbox-img').src = '';
 }
 
 // ===========================
