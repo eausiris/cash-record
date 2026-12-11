@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
+import re
 from typing import Optional, List
 from datetime import datetime
 from database import get_db
@@ -168,6 +169,50 @@ class SaleItemEdit(BaseModel):
     odoo_amount: Optional[float] = None
     adjusted_amount: Optional[float] = None
     remark: Optional[str] = None
+
+
+_POS_REF_DATE = re.compile(r"-(\d{2})(\d{2})(\d{2})-\d+$")
+
+
+@router.post("/realign-dates")
+def realign_dates(
+    date: str = Query(..., description="วันที่ที่บันทึกผิด YYYY-MM-DD"),
+    branch: str = Query(...),
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    """ย้ายรายการ POS ที่บันทึกผิดวัน ไปเป็นวันที่ตามเลขบิล (POS-RM3-1-YYMMDD-NNNN)
+    เฉพาะรายการที่ยังไม่นำฝาก และไม่ซ้ำกับรายการเดิมในวันปลายทาง"""
+    items = (
+        db.query(models.CashSaleItem)
+        .filter(models.CashSaleItem.date == date, models.CashSaleItem.branch == branch,
+                models.CashSaleItem.sale_type == "pos")
+        .all()
+    )
+    moved, skipped = [], []
+    for it in items:
+        m = _POS_REF_DATE.search(it.odoo_ref or "")
+        if not m:
+            continue
+        target = f"20{m.group(1)}-{m.group(2)}-{m.group(3)}"
+        if target == it.date:
+            continue
+        if it.deposit_id:
+            skipped.append({"odoo_ref": it.odoo_ref, "reason": "นำฝากแล้ว"})
+            continue
+        dup = (
+            db.query(models.CashSaleItem)
+            .filter(models.CashSaleItem.date == target, models.CashSaleItem.branch == branch,
+                    models.CashSaleItem.odoo_ref == it.odoo_ref)
+            .first()
+        )
+        if dup:
+            skipped.append({"odoo_ref": it.odoo_ref, "reason": "มีรายการนี้ในวันปลายทางแล้ว"})
+            continue
+        moved.append({"odoo_ref": it.odoo_ref, "from": it.date, "to": target})
+        it.date = target
+    db.commit()
+    return {"moved": moved, "skipped": skipped}
 
 
 @router.put("/{item_id}", response_model=SaleItemOut)
