@@ -1052,9 +1052,10 @@ function toggleAllSales(checked) {
 function updateSalesSum() {
   const chks = document.querySelectorAll('.sale-chk');
   let total = 0, count = 0;
-  chks.forEach((c, i) => {
+  chks.forEach(c => {
     if (c.checked) {
-      total += parseFloat(document.getElementById('sale-amt-' + i).value) || odooItems[i].odoo_amount;
+      const i = parseInt(c.dataset.idx);   // index จริงใน odooItems (แถวที่บันทึกแล้วไม่มี checkbox)
+      total += parseFloat(document.getElementById('sale-amt-' + i)?.value) || odooItems[i].odoo_amount;
       count++;
     }
   });
@@ -1075,7 +1076,7 @@ function updateSalesSum() {
     document.getElementById('expense-total-val').textContent = fmt(expenses);
   }
   if (netRow) {
-    netRow.style.display = deduct > 0 && count > 0 ? '' : 'none';
+    netRow.style.display = (expenses > 0 || eaten > 0) && count > 0 ? '' : 'none';
     document.getElementById('sales-net-total').textContent = fmt(net);
   }
 }
@@ -1091,11 +1092,16 @@ async function confirmSales() {
   const chks   = document.querySelectorAll('.sale-chk');
   const items  = [];
 
-  for (let i = 0; i < chks.length; i++) {
-    if (!chks[i].checked) continue;
+  for (let k = 0; k < chks.length; k++) {
+    if (!chks[k].checked) continue;
+    const i      = parseInt(chks[k].dataset.idx);   // index จริงใน odooItems
     const item   = odooItems[i];
     const recAmt = parseFloat(document.getElementById('sale-amt-' + i).value);
     const remark = document.getElementById('sale-rmk-' + i).value.trim();
+    if (item.sale_type === 'manual') {
+      if (!recAmt) { alert(`รายการมือ "${item.odoo_ref}": กรุณาใส่ยอดเงิน`); document.getElementById('sale-amt-' + i).focus(); return; }
+      if (!(item.customer_name || '').trim()) { alert(`รายการมือ "${item.odoo_ref}": กรุณาใส่ชื่อลูกค้า/รายการ`); return; }
+    }
     const hasAdj = !isNaN(recAmt) && Math.abs(recAmt - item.odoo_amount) > 0.001;
     if (hasAdj && !remark) {
       alert(`รายการ "${item.odoo_ref}" มีการปรับยอด — กรุณาระบุหมายเหตุก่อนบันทึก`);
@@ -1126,6 +1132,7 @@ async function confirmSales() {
 
   // Add เงินสดกิน as negative item
   const eaten = parseFloat(document.getElementById('cash-eaten-input')?.value) || 0;
+  if (eaten < 0) { alert('ช่องเงินสดกินต้องเป็นตัวเลขบวก (ระบบจะนำไปเพิ่มเข้ายอดนำฝาก)'); return; }
   if (eaten > 0) {
     items.push({
       odoo_ref: `EATEN-${date}`,
