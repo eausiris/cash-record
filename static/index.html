@@ -823,6 +823,7 @@ function getDateISO(id) {
 }
 let depFilter = 'all';
 let odooItems = [];
+let odooPulled = null;   // { date, branch } ที่ใช้ตอนดึงข้อมูลจาก Odoo
 let pendingGroups = [];
 let currentDepositForPrint = null;
 
@@ -953,6 +954,7 @@ function switchTab(tab) {
 function resetSalesOdoo() {
   document.getElementById('sales-odoo-card').style.display = 'none';
   odooItems = [];
+  odooPulled = null;
 }
 
 async function loadSalesFromOdoo() {
@@ -965,6 +967,7 @@ async function loadSalesFromOdoo() {
   document.getElementById('sales-sum-row').style.display = 'none';
   try {
     odooItems = await apiFetch(`/api/cash-sales/odoo?date=${date}&branch=${branch}`);
+    odooPulled = { date, branch };
     renderOdooTable();
   } catch(e) {
     document.getElementById('sales-odoo-tbody').innerHTML =
@@ -1080,6 +1083,11 @@ function updateSalesSum() {
 async function confirmSales() {
   const date   = getDateISO('sales-date');
   const branch = document.getElementById('sales-branch').value;
+  // กันบันทึกผิดวัน: วันที่/สาขาต้องตรงกับที่ดึงข้อมูลจาก Odoo มา
+  if (odooItems.length && odooPulled && (odooPulled.date !== date || odooPulled.branch !== branch)) {
+    alert('วันที่หรือสาขาถูกเปลี่ยนหลังดึงข้อมูลจาก Odoo\nกรุณากด "ดึงข้อมูลจาก Odoo" ใหม่อีกครั้งก่อนยืนยัน');
+    return;
+  }
   const chks   = document.querySelectorAll('.sale-chk');
   const items  = [];
 
@@ -1138,6 +1146,7 @@ async function confirmSales() {
     alert(`✅ บันทึกสำเร็จ ${items.length - expCount} รายการขาย` + (expCount ? ` + ${expCount} ค่าใช้จ่าย/กิน` : ''));
     document.getElementById('sales-odoo-card').style.display = 'none';
     odooItems = [];
+    odooPulled = null;
     expenseRows = [];
     manualCount = 0;
     if (document.getElementById('cash-eaten-input')) document.getElementById('cash-eaten-input').value = '';
